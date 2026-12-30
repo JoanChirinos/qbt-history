@@ -1,7 +1,9 @@
 """Stand-ins for qBittorrent, so that no test needs the real one."""
 import json
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+
+from qbthistory.server import Server
 
 
 def torrent(hash, up=0, down=0, active=0, added=5, **more):
@@ -44,7 +46,7 @@ class FakeQbt:
             def log_message(self, *args):
                 pass
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = Server(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}"
 
     def __enter__(self):

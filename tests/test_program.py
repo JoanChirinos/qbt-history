@@ -1,5 +1,6 @@
 """Runs the real program: starting, stopping, restoring, and being killed."""
 import json
+import os
 import random
 import socket
 import subprocess
@@ -13,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from qbthistory import storage
+from qbthistory.server import Server
 
 ENTRY = Path(__file__).resolve().parent.parent / "qbt_history.py"
 
@@ -37,6 +39,29 @@ def program(tmp_path, qbt):
     run.db, run.port = db, port
     yield run
     run("--stop")
+
+
+def test_port_can_come_from_the_environment(tmp_path, qbt):
+    port, db = free_port(), tmp_path / "h.db"
+
+    def run(flag, value):
+        return subprocess.run([sys.executable, str(ENTRY), "--url", qbt.url, "--db", str(db), flag],
+                              env={**os.environ, "QBT_HISTORY_PORT": value}, capture_output=True,
+                              text=True, timeout=60)
+
+    try:
+        assert f"http://127.0.0.1:{port}" in run("--restart", str(port)).stdout
+        assert ask(port, "/")
+    finally:
+        assert "Stopped" in run("--stop", "").stdout
+    assert "invalid int value" in run("--stop", "abc").stderr
+
+
+def test_starting_never_looks_up_the_network_name(monkeypatch):
+    def slow(*args):
+        raise AssertionError("this can take half a minute on a Mac")
+    monkeypatch.setattr(socket, "getfqdn", slow)
+    Server(("127.0.0.1", 0), None).server_close()
 
 
 def ask(port, path, data=None, **headers):

@@ -50,11 +50,12 @@ def start_hidden(args, run_file):
               if os.name == "nt" else {"start_new_session": True})
     child = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, cwd=str(ENTRY.parent), **detach)
-    for _ in range(100):
+    for _ in range(300):
         if run_file.exists():
             print(f"Running hidden. Charts: http://127.0.0.1:{args.port}")
             return
         if child.poll() is not None:
-            break
+            sys.exit(f"It didn't start. See {args.db.with_suffix('.log')}")
         time.sleep(.1)
-    sys.exit(f"It didn't start. See {args.db.with_suffix('.log')}")
+    sys.exit("It's still starting after 30 seconds. Try the page in a minute, or see "
+             f"{args.db.with_suffix('.log')}")

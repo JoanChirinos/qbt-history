@@ -26,7 +26,8 @@ log = logging.getLogger("qbt_history")
 def main():
     p = argparse.ArgumentParser(description="Per-torrent history for qBittorrent")
     p.add_argument("--url", default="http://127.0.0.1:8080", help="qBittorrent Web UI address")
-    p.add_argument("--port", type=int, default=8787, help="port for the charts page")
+    p.add_argument("--port", type=int, default=os.environ.get("QBT_HISTORY_PORT") or 8787,
+                   help="port for the charts page (default: $QBT_HISTORY_PORT, or 8787)")
     p.add_argument("--db", type=Path, default=data_folder() / "qbt_history.db",
                    help="where the database is kept (default: %(default)s)")
     p.add_argument("--install-startup", action="store_true",

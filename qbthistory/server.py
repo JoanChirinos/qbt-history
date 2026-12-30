@@ -2,6 +2,7 @@
 import json
 import os
 import secrets
+import socketserver
 import time
 import urllib.parse
 from contextlib import closing
@@ -99,3 +100,9 @@ def make_handler(db_path, port, live, token=None, on_stop=None):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = os.name != "nt"  # on Windows this would allow two copies at once
+
+    def server_bind(self):
+        # The usual version also looks up this computer's network name, which we don't use and
+        # which can take half a minute on a Mac.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]

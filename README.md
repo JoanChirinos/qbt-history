@@ -3,7 +3,8 @@
 Keeps a history of your qBittorrent data for ezpz visualization.
 
 qBittorrent only knows each torrent's totals right now. This reads them every 2 seconds, keeps
-everything in a small database on your computer, and charts it at <http://127.0.0.1:8787>.
+everything in a small database on your computer, and charts it at <http://127.0.0.1:8787>
+([or another port](#changing-the-port)).
 
 ![The live view](docs/live.png)
 
@@ -68,6 +69,12 @@ If you'd rather keep the login on, set `QBT_API_KEY` (qBittorrent 5.2 and newer)
 | `--restore [FILE]` | Bring back the newest backup, or the one you name |
 | `--backup-accept` | History was removed on purpose, so carry on from here |
 | `--url`, `--port`, `--db` | Change qBittorrent's address, the page's port, or where the database is |
+
+### Changing the port
+
+The page uses port 8787 unless you set the `QBT_HISTORY_PORT` environment variable or add
+`--port 9000` to the command. `--port` wins if you use both. After changing it, run
+`--install-startup` again if you use that, because it remembers the port it was set up with.
 
 ## Where your data is
 
