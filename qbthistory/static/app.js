@@ -12,7 +12,7 @@ const isRange = k => RANGES.some(r => r[0] === k);
 function fromAddress() {
   const q = new URLSearchParams(location.search), from = +q.get('from'), to = +q.get('to'), detail = q.get('detail') || 'auto';
   if (from > 0 && to > from && from < Date.now() / 1000) return { from: Math.floor(from), to: Math.ceil(to), detail };
-  const last = [q.get('last'), saved('view', 'live'), 'live'].find(isRange);
+  const last = isRange(q.get('last')) ? q.get('last') : 'live';
   return { last, detail };
 }
 const asQuery = v => (v.last ? `last=${v.last}` : `from=${v.from}&to=${v.to}`) + (v.detail === 'auto' ? '' : `&detail=${v.detail}`);
@@ -497,7 +497,7 @@ function drawControls() {
   };
   seg('ranges', [...RANGES, ['custom', 'Custom\u2026']], view.last || 'custom', k => {
     if (k === 'custom') { picking = !picking; return drawWindow(picking) }
-    save('view', k); go({ last: k, detail: 'auto' });
+    go({ last: k, detail: 'auto' });
   });
   seg('details', DETAILS, view.detail, k => go({ ...view, detail: k }));
   drawWindow();
@@ -558,7 +558,6 @@ function step(way) { // one window earlier or later
   if (to <= now - long / 10) return go({ from: to - long, to, detail: view.detail });
   // Caught up with the present: go back to following the clock, if there is a button for this length.
   const last = RANGES.find(r => r[2] === long);
-  if (last) save('view', last[0]);
   go(last ? { last: last[0], detail: view.detail } : { from: Math.floor(now - long), to: Math.floor(now), detail: view.detail });
 }
 $('earlier').onclick = () => step(-1);
@@ -599,7 +598,7 @@ addEventListener('resize', () => { if (data) { drawCharts(); sizeColumns() } });
 $('resetCols').onclick = () => { widths = {}; keepWidths(); sizeColumns() };
 document.addEventListener('visibilitychange', () => document.hidden || load());
 
-history.replaceState(null, '', '?' + asQuery(view)); // so that Back returns to this view, not to the last one saved
+history.replaceState(null, '', '?' + asQuery(view)); // so that a refresh keeps this view
 drawControls(); load(true);
 let ticks = 0;
 setInterval(() => { // live redraws every 2 seconds; the other ranges once a minute; fixed windows stay put

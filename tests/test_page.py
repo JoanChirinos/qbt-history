@@ -87,6 +87,16 @@ def test_the_chosen_button_stays_readable_under_the_pointer(page):
     assert button.evaluate(look) == before
 
 
+def test_opens_on_live_but_a_refresh_stays_put(page, site):
+    pick(page, "#ranges [data-k='7d']")
+    page.reload()
+    page.wait_for_selector("#tb tr")
+    assert page.evaluate("view.last") == "7d"
+    page.goto(site)
+    page.wait_for_selector("#tb tr")
+    assert page.evaluate("view.last") == "live"
+
+
 def test_every_detail_in_every_range(page):
     for style in ("Bars", "Lines"):
         for name in ("live", "6h", "24h", "7d", "90d", "all"):
