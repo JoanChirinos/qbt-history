@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# qbt-history: personal data, never commit
+*.db
+*.db-*
+*.db.gz
+*.run
+*.tmp
+qbt_settings.json

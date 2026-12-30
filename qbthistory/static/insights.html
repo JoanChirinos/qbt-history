@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Torrent insights</title>
+<link rel="stylesheet" href="/static/style.css">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'light' } catch {}</script>
+</head>
+<body>
+<main>
+  <header class="bar">
+    <h1>Torrent history</h1>
+    <nav class="seg"><a href="/">Charts</a><a href="/insights" aria-current="page">Insights</a></nav>
+    <span class="grow"></span>
+    <select id="size" aria-label="Size"></select>
+    <button id="theme"></button>
+  </header>
+  <div class="note" id="err" role="status" hidden></div>
+
+  <div class="trio">
+    <section class="card"><div class="head"><h2>Ratio per week seeded</h2></div><p class="muted">Fair to newer torrents. Needs a day of seeding.</p><ol class="board" id="perWeek"></ol></section>
+    <section class="card"><div class="head"><h2>Most uploaded this month</h2></div><p class="muted" id="monthNote"></p><ol class="board" id="month"></ol></section>
+    <section class="card"><div class="head"><h2>Longest dry spell</h2></div><p class="muted">Finished torrents, by time since anyone took a piece. A day or more.</p><ol class="board" id="dry"></ol></section>
+  </div>
+
+  <div class="duo">
+    <section class="card"><div class="head"><h2>When uploads happen</h2><span class="muted">average speed by hour, all torrents</span></div>
+      <div id="times"></div></section>
+    <section class="card"><div class="head"><h2>Dead weight</h2><b id="deadSize"></b><span class="grow"></span><div class="seg" id="days" role="group" aria-label="Days without uploads"></div></div>
+      <p class="muted" id="deadNote"></p><ol class="board" id="dead"></ol></section>
+  </div>
+
+  <section class="card">
+    <div class="head"><h2>Milestones</h2><span class="muted" id="mileNote"></span></div>
+    <div class="scroll"><table class="miles"><thead><tr id="mh"></tr></thead><tbody id="mb"></tbody></table></div>
+  </section>
+  <p class="muted" id="foot"></p>
+</main>
+<div id="tip"></div>
+<script src="/static/common.js"></script>
+<script src="/static/insights.js"></script>
+</body>
+</html>

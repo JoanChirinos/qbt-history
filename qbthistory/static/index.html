@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Torrent history</title>
+<link rel="stylesheet" href="/static/style.css">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'light' } catch {}</script>
+</head>
+<body>
+<main>
+  <header class="bar">
+    <h1>Torrent history</h1>
+    <nav class="seg"><a href="/" aria-current="page">Charts</a><a href="/insights">Insights</a></nav>
+    <span id="state" class="muted"></span>
+    <span class="grow"></span>
+    <select id="size" aria-label="Size"></select>
+    <select id="cat" aria-label="Category" hidden></select>
+    <button id="theme"></button>
+  </header>
+
+  <div class="note" id="err" role="status" hidden></div>
+  <div class="note" id="warn" role="status" hidden></div>
+
+  <section class="tiles" aria-label="Summary">
+    <div class="tile"><span>Overall ratio</span><b id="sRatio"></b><small id="sCount"></small></div>
+    <div class="tile"><span>All-time upload</span><b id="sAll"></b><small id="sAllNote"></small></div>
+    <div class="tile"><span>Uploaded today</span><b id="sUp"></b><small id="sUpNow"></small></div>
+    <div class="tile"><span>Downloaded today</span><b id="sDown"></b><small id="sDownNow"></small></div>
+    <div class="tile"><span>Active now</span><b id="sActive"></b><small>moving data</small></div>
+    <div class="tile"><span>Biggest gainer today</span><b id="sGain"></b><small id="sGainName"></small></div>
+  </section>
+
+  <div class="bar">
+    <div class="seg" id="ranges" role="group" aria-label="Time range"></div>
+    <span class="grow"></span>
+    <div class="seg" id="styles" role="group" aria-label="Chart style"></div>
+  </div>
+
+  <div class="bar">
+    <span class="muted">Show</span><div class="seg" id="views" role="group" aria-label="Charts to show"></div>
+    <span class="muted" id="events"></span>
+  </div>
+
+  <div class="bar" id="zoomBar" hidden>
+    <b id="zoomText"></b><span class="muted" id="zoomStep"></span>
+    <button id="zoomOut">Zoom out</button><button id="zoomEnd">Back to <span id="zoomBack"></span></button>
+  </div>
+
+  <div id="legend"></div>
+
+  <div id="charts"></div>
+
+  <section class="card wide">
+    <div class="head"><h2>Torrents</h2><span class="muted">pick up to seven to compare</span><span class="grow"></span>
+      <button id="resetCols" title="Put every column back to its original width" hidden>Reset columns</button>
+      <input id="q" type="search" placeholder="Filter by name" aria-label="Filter by name"></div>
+    <div class="scroll"><table class="sized" id="list"><colgroup id="cg"></colgroup><thead><tr id="th"></tr></thead><tbody id="tb"></tbody></table></div>
+  </section>
+  <p class="muted" id="foot"></p>
+</main>
+<div id="tip"></div>
+<script src="/static/common.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
