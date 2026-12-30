@@ -104,6 +104,9 @@ python -m pytest
 The browser tests are skipped unless you also install Playwright
 (`python -m pip install playwright`, then `python -m playwright install chromium`).
 
+If you change how the page looks, `python docs/screenshots.py` retakes the pictures above. It needs
+Playwright too.
+
 ## License
 
 [GPL-3.0](LICENSE)
