@@ -11,7 +11,8 @@ everything in a small database on your computer, and charts it at <http://127.0.
 ## What you get
 
 - **Live view:** the last 30 minutes, updating every 2 seconds.
-- **History:** 6 hours to forever. Drag across any chart to zoom in, down to single readings.
+- **History:** 6 hours to forever, or any start and end you pick. Drag across a chart to zoom in.
+- **Your choice of detail,** from single 2-second readings to weekly totals.
 - **Seven charts:** upload, download, ratio, ratio gained, total upload, downloaders and seeders.
 - **Compare torrents,** and filter by size or category.
 - **Insights:** leaderboards, when uploads happen, torrents nobody wants, and ratio milestones.

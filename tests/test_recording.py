@@ -3,7 +3,7 @@ from fake import FakeQbt, torrent
 
 from qbthistory.client import QBittorrent
 from qbthistory.storage import connect, record, set_up, spread
-from qbthistory.views import history
+from qbthistory.views import view
 
 
 def totals(db, table="traffic_5min"):
@@ -48,7 +48,7 @@ def test_deleted_and_added_back_keeps_the_old_total(db, now):
     record(db, [torrent("x", 1500, active=60), torrent("y", 50)], now + 60)
     record(db, [torrent("y", 50)], now + 600)
     record(db, [torrent("x", 10, active=30, added=now + 5000)], now + 5060)
-    got = {t["hash"]: t for t in history(db, "6h", now + 5061)["torrents"]}
+    got = {t["hash"]: t for t in view(db, now + 5061, "6h")["torrents"]}
     assert (got["x"]["earlier"], got["x"]["allUp"], sum(got["x"]["up"])) == (1500, 10, 510)
     assert got["y"]["removed"] and got["y"]["allUp"] == 50
 

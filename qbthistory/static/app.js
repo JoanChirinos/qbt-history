@@ -1,17 +1,29 @@
 const NS = 'http://www.w3.org/2000/svg';
-const RANGES = [['live', 'Live'], ['6h', '6 hours'], ['24h', '24 hours'], ['7d', '7 days'], ['30d', '30 days'], ['90d', '90 days'], ['1y', '1 year'], ['all', 'All']];
+const HOUR = 3600, DAY = 24 * HOUR;
+const RANGES = [['live', 'Live', HOUR / 2], ['6h', '6 hours', 6 * HOUR], ['24h', '24 hours', DAY], ['7d', '7 days', 7 * DAY], ['30d', '30 days', 30 * DAY], ['90d', '90 days', 90 * DAY], ['1y', '1 year', 365 * DAY], ['all', 'All']];
+const DETAILS = [['auto', 'Auto'], ['2s', '2 s'], ['10s', '10 s'], ['1min', '1 min'], ['5min', '5 min'], ['1h', '1 hour'], ['day', '1 day'], ['week', '1 week']];
+const AUTO = { '5min': '5 min', '30min': '30 min', '1h': '1 hour', '3h': '3 hours', day: '1 day', week: '1 week', month: '1 month' };
 const UNIT = { '5min': 'per 5 minutes', '30min': 'per 30 minutes', '1h': 'per hour', '3h': 'per 3 hours', day: 'per day', week: 'per week', month: 'per month' };
 const MAX_COLORS = 7, MAX_GRAY = 150;
 
-let range = saved('view', 'live');
-if (!RANGES.some(r => r[0] === range)) range = 'live';
+// What the charts cover: { last: '24h' } follows the clock and { from, to } stays put. Both have a `detail`.
+// It is also in the page's address, so Back undoes a zoom and any moment can be bookmarked.
+const isRange = k => RANGES.some(r => r[0] === k);
+function fromAddress() {
+  const q = new URLSearchParams(location.search), from = +q.get('from'), to = +q.get('to'), detail = q.get('detail') || 'auto';
+  if (from > 0 && to > from && from < Date.now() / 1000) return { from: Math.floor(from), to: Math.ceil(to), detail };
+  const last = [q.get('last'), saved('view', 'live'), 'live'].find(isRange);
+  return { last, detail };
+}
+const asQuery = v => (v.last ? `last=${v.last}` : `from=${v.from}&to=${v.to}`) + (v.detail === 'auto' ? '' : `&detail=${v.detail}`);
+let view = fromAddress(), picking = false; // picking: the custom dates are open
 let backupNote = '', dbBytes = 0, data = null, all = [], cat = null, sortKey = 'rGain', sortDir = -1;
-let zooms = [], drag = null; // zooms: the windows zoomed into, newest last
+let drag = null;
 let picks = new Set(), slots = new Map(), rankedAt = 0, seq = 0, hover = null;
 const logOn = k => saved('log-' + k, '0') === '1';
 
 // Live and close-up views draw rates (per second); the others draw a total for each bar.
-const rates = () => data ? data.unit === 'rate' : range === 'live';
+const rates = () => data ? data.unit === 'rate' : view.last === 'live';
 const key = k => k + (rates() ? '-live' : '-history');
 const chartStyle = () => saved(key('style'), rates() ? 'line' : 'bar');
 const DEFAULTS = { live: ['up', 'down', 'gain'], history: ['level', 'up', 'gain', 'down'] };
@@ -131,7 +143,7 @@ function when(sec, next, long) {
   if (u === 'month') return d.toLocaleDateString([], { month: long ? 'long' : 'short', year: 'numeric' });
   if (u === 'week') return (long ? 'Week of ' : '') + d.toLocaleDateString([], day);
   if (u === 'day') return d.toLocaleDateString([], long ? { ...day, weekday: 'short', year: 'numeric' } : day);
-  if (long && u === 'rate') return d.toLocaleTimeString([], { ...time, second: '2-digit' });
+  if (long && u === 'rate') return (view.last === 'live' ? '' : d.toLocaleDateString([], { ...day, weekday: 'short' }) + ', ') + d.toLocaleTimeString([], data.step < 60 ? { ...time, second: '2-digit' } : time);
   if (long) return d.toLocaleDateString([], { ...day, weekday: 'short' }) + ', ' + d.toLocaleTimeString([], time) + ' to ' + new Date(next * 1000).toLocaleTimeString([], time);
   return midnight(d) ? d.toLocaleDateString([], day) : d.toLocaleTimeString([], sec % 60 ? { ...time, second: '2-digit' } : time);
 }
@@ -193,7 +205,7 @@ function frame(svg, starts, values, fmt, { log = false, binary = false, whole = 
     add('line', { x1: l, x2: W - r, y1: y(v), y2: y(v), stroke: 'var(--grid)' });
     if (peak) add('text', { x: l - 8, y: y(v) + 4, 'text-anchor': 'end' }, v ? fmt(v).replace(/(\.\d*?)0+(?=\D|$)/, '$1').replace(/\.(?=\D|$)/, '') : '0');
   }
-  if (!peak) add('text', { x: l + pw / 2, y: t + ph / 2, 'text-anchor': 'middle' }, range === 'live' && !zooms.length ? 'Nothing moving yet' : 'Nothing recorded here');
+  if (!peak) add('text', { x: l + pw / 2, y: t + ph / 2, 'text-anchor': 'middle' }, view.last === 'live' ? 'Nothing moving yet' : 'Nothing recorded here');
   labelled(starts, Math.max(2, Math.floor(pw / 82))).forEach(i => { const x = l + bw * (i + .5); if (x < W - 24) add('text', { x, y: H - 5, 'text-anchor': 'middle' }, when(starts[i])) });
   return { n, l, t, ph, bw, add, y, W };
 }
@@ -282,15 +294,17 @@ function barChart(svg, { list, starts, secs }, fmt, opts) {
   const f = frame(svg, starts, tot, fmt, opts), { n, l, t, ph, bw, add, y } = f;
   const gap = bw > 8 ? 2 : bw > 3 ? 1 : 0, w = Math.min(bw - gap, 36);
   const band = add('rect', { y: t, height: ph, width: bw, fill: 'var(--hover)', visibility: 'hidden' });
+  const shapes = new Map(list.map(s => [s, ''])); // one shape per torrent, since there can be 2,000 bars
   for (let i = 0; i < n; i++) {
     let acc = 0; const x = l + bw * i + (bw - w) / 2, seen = list.filter(s => s.vals[i] > 0);
     seen.forEach((s, k) => {
       const y0 = y(acc); acc += s.vals[i]; const last = k === seen.length - 1;
       let h = y0 - y(acc); if (!last && h > 5) h -= bw > 8 ? 2 : 1;
       const top = y0 - h, q = last ? Math.min(3, w / 2, h) : 0;
-      if (h > .2) add('path', { fill: s.color, d: `M${x},${y0}V${top + q}Q${x},${top} ${x + q},${top}H${x + w - q}Q${x + w},${top} ${x + w},${top + q}V${y0}Z` });
+      if (h > .2) shapes.set(s, shapes.get(s) + `M${x},${y0}V${top + q}Q${x},${top} ${x + q},${top}H${x + w - q}Q${x + w},${top} ${x + w},${top + q}V${y0}Z`);
     });
   }
+  for (const [s, d] of shapes) if (d) add('path', { fill: s.color, d });
   onHover(svg, f, starts, secs, i => ({
     head: [el('div', { style: 'margin:2px 0 4px' }, el('b', {}, fmt(tot[i])), el('span', { className: 'muted' }, 'total'))],
     rows: list.filter(s => s.vals[i] > 0).sort((a, b) => b.vals[i] - a.vals[i]).map(s => ({ color: s.color, name: s.name, val: fmt(s.vals[i]) })),
@@ -305,10 +319,10 @@ function drawLevels(svg, key, fmt, opts) { // measures with a value at each mome
 
 // Every chart the page can show. `rank` picks which torrents get a color on it.
 // Log scale is for lines only: in stacked bars it would make the pieces' sizes meaningless.
-const moved = (svg, k, fmt, opts = {}) => chartStyle() === 'bar' ? barChart(svg, series(k, 'bar', 180), fmt, opts)
+const moved = (svg, k, fmt, opts = {}) => chartStyle() === 'bar' ? barChart(svg, series(k, 'bar', view.detail === 'auto' ? 180 : Infinity), fmt, opts)
   : lineChart(svg, series(k, 'line', 180), fmt, { ...opts, log: logOn(k), floor: opts.binary && rates() ? 1024 : undefined });
 const amount = () => rates() ? speed : bytes;
-const during = () => zooms.length ? 'in this window' : 'in 30 min';
+const during = () => !view.last ? 'in this window' : view.last === 'live' ? 'in 30 min' : 'in ' + RANGES.find(r => r[0] === view.last)[1];
 const per = what => rates() ? `${during()}, drawn ${what}` : UNIT[data.unit];
 // How tall a torrent gets on a chart: its peak where speeds are drawn, its total otherwise.
 const height = (t, k) => !t[k] ? 0 : rates() ? Math.max(...t[k]) : sum(t[k]);
@@ -481,9 +495,14 @@ function drawControls() {
     if (!box.children.length) box.append(...items.map(([k, label]) => { const b = el('button', { onclick: () => pick(k) }, label); b.dataset.k = k; return b }));
     for (const b of box.children) b.ariaPressed = String(b.dataset.k === current);
   };
-  seg('ranges', RANGES, zooms.length ? '' : range, k => { range = k; zooms = []; save('view', k); load(true) });
+  seg('ranges', [...RANGES, ['custom', 'Custom\u2026']], view.last || 'custom', k => {
+    if (k === 'custom') { picking = !picking; return drawWindow(picking) }
+    save('view', k); go({ last: k, detail: 'auto' });
+  });
+  seg('details', DETAILS, view.detail, k => go({ ...view, detail: k }));
+  drawWindow();
   seg('styles', [['line', 'Lines'], ['bar', 'Bars']], chartStyle(), k => { save(key('style'), k); draw() });
-const box = $('views'), order = chartOrder().join();
+  const box = $('views'), order = chartOrder().join();
   if (box.dataset.order !== order) { box.dataset.order = order; box.replaceChildren(...chartOrder().map(k => { const b = el('button', { onclick: () => data && toggleChart(k) }, CHARTS[k].name); b.dataset.k = k; return b })) }
   for (const b of box.children) b.ariaPressed = String(shown().includes(b.dataset.k));
 }
@@ -499,29 +518,70 @@ function drawLegend() {
 }
 function draw(reorder) {
   drawControls(); drawLegend();
-  const zoomed = zooms.length;
-  $('zoomBar').hidden = !zoomed;
-  if (zoomed) {
-    const day = { month: 'short', day: 'numeric' }, time = { hour: 'numeric', minute: '2-digit', second: data.step < 60 ? '2-digit' : undefined };
-    const a = new Date(data.starts[0] * 1000), b = new Date(data.end * 1000), far = a.toDateString() !== b.toDateString();
-    setText('zoomText', a.toLocaleString([], { ...day, ...time }) + ' to ' + b.toLocaleString([], far ? { ...day, ...time } : time));
-    setText('zoomStep', rates() ? data.step + '-second detail' : UNIT[data.unit]);
-    setText('zoomBack', RANGES.find(r => r[0] === range)[1]); $('zoomOut').hidden = zoomed < 2;
-  }
   drawCharts(); drawTable(reorder);
   if (data.dbBytes) dbBytes = data.dbBytes;
-  setText('foot', 'Drag across any chart to zoom in.' + (rates() ? '' : ' Recording since ' + new Date(data.started * 1000).toLocaleString() + '.') + (dbBytes ? ' The database is ' + bytes(dbBytes) + '.' : '') + backupNote);
+  setText('foot', 'Drag across any chart to zoom in. Your browser\u2019s Back button undoes it.' + (!data.began ? '' : ' Recording since ' + new Date(data.began * 1000).toLocaleString() + '.') + (dbBytes ? ' The database is ' + bytes(dbBytes) + '.' : '') + backupNote);
 }
-function zoomTo(from, to) { zooms.push([from, to]); load(true) }
+
+// The controls for which stretch of time to show, and how finely.
+const two = n => String(n).padStart(2, '0');
+const forInput = ts => { const d = new Date(ts * 1000); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}` };
+const span = () => view.last ? RANGES.find(r => r[0] === view.last)[2] : view.to - view.from;
+function drawWindow(focus) {
+  $('window').hidden = !!view.last && !picking;
+  $('ranges').lastChild.ariaExpanded = String(!$('window').hidden);
+  const now = Math.floor(Date.now() / 1000), to = view.to || now, from = view.from || (span() ? now - span() : data?.began || now - DAY), shown = from + ' ' + to;
+  // Fill in the dates when the window changes, but never while they are being typed.
+  if (view.last ? focus : $('window').dataset.shown !== shown) {
+    $('window').dataset.shown = shown; $('from').value = forInput(from); $('to').value = forInput(Math.ceil(to / 60) * 60); setText('windowNote', '');
+  }
+  if (focus) $('from').focus();
+  $('earlier').disabled = !span() || !!data?.began && from <= data.began;
+  $('later').disabled = !!view.last;
+  const cannot = data?.cannot || {}, auto = !data || view.detail !== 'auto' ? '' : rates() ? (data.step < 60 ? data.step + ' s' : '1 min') : AUTO[data.unit];
+  for (const b of $('details').children) {
+    const why = cannot[b.dataset.k];
+    b.disabled = !!why;
+    b.title = why === 'many' ? 'Too many points for this much time. Pick a shorter time range first.' : why === 'short' ? 'Longer than the time shown' : why === 'none'
+      ? (data.readingsFrom ? '2-second readings began ' + new Date(data.readingsFrom * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'There are no 2-second readings yet') + '. Before that there are only 5-minute totals.' : '';
+    if (b.dataset.k === 'auto') { const label = auto ? `Auto (${auto})` : 'Auto'; if (b.textContent !== label) b.textContent = label }
+  }
+}
+function go(next, replace) {
+  view = next; picking = false;
+  if (!replace && '?' + asQuery(view) !== location.search) history.pushState(null, '', '?' + asQuery(view));
+  load(true);
+}
+const zoomTo = (from, to) => go({ from, to: Math.max(to, from + 20), detail: 'auto' });
+function step(way) { // one window earlier or later
+  const now = Date.now() / 1000, long = span(), to = (view.to || Math.floor(now)) + way * long;
+  if (to <= now - long / 10) return go({ from: to - long, to, detail: view.detail });
+  // Caught up with the present: go back to following the clock, if there is a button for this length.
+  const last = RANGES.find(r => r[2] === long);
+  if (last) save('view', last[0]);
+  go(last ? { last: last[0], detail: view.detail } : { from: Math.floor(now - long), to: Math.floor(now), detail: view.detail });
+}
+$('earlier').onclick = () => step(-1);
+$('later').onclick = () => step(1);
+$('window').onsubmit = e => {
+  e.preventDefault();
+  const from = new Date($('from').value) / 1000, to = new Date($('to').value) / 1000;
+  const wrong = !from || !to ? 'Fill in both dates and times.' : to <= from ? 'The end needs to be after the start.' : from >= Date.now() / 1000 ? 'That hasn\u2019t happened yet.' : '';
+  setText('windowNote', wrong);
+  if (!wrong) go({ from, to, detail: 'auto' });
+};
+addEventListener('popstate', () => { view = fromAddress(); picking = false; hover = null; $('tip').style.display = 'none'; load(true) });
+
 function redraw() { assignSlots(true); draw() }
 function toggle(h) { if (picks.has(h)) picks.delete(h); else if (picks.size < MAX_COLORS) picks.add(h); redraw() }
 
 async function load(fresh) {
   const me = ++seq;
   try {
-    const d = await get(zooms.length ? `/api/zoom?from=${zooms.at(-1)[0]}&to=${zooms.at(-1)[1]}` : range === 'live' ? '/api/live' : '/api/history?range=' + range);
+    const d = await get('/api/view?' + asQuery(view));
     if (me !== seq || drag) return;
-    data = d; all = d.torrents; all.forEach(derive);
+    data = d; all = d.torrents; view.detail = d.detail; // Auto, if that detail isn't available here
+    all.forEach(derive);
     drawSummary(d.summary); applyFilter(); assignSlots(fresh); draw(fresh);
   } catch (e) { if (me === seq) offline(e) }
 }
@@ -531,8 +591,6 @@ function offline(e) {
   $('state').replaceChildren(el('i', { className: 'dot off' }), 'Disconnected');
 }
 
-$('zoomOut').onclick = () => { zooms.pop(); load(true) };
-$('zoomEnd').onclick = () => { zooms = []; load(true) };
 $('tb').onclick = e => { const tr = e.target.closest('tr'); if (tr) toggle(tr.dataset.hash) };
 $('size').onchange = e => { save('size', e.target.value); applyFilter(); redraw() };
 $('cat').onchange = e => { cat = e.target.value === '*' ? null : e.target.value.slice(1); applyFilter(); redraw() };
@@ -541,12 +599,13 @@ addEventListener('resize', () => { if (data) { drawCharts(); sizeColumns() } });
 $('resetCols').onclick = () => { widths = {}; keepWidths(); sizeColumns() };
 document.addEventListener('visibilitychange', () => document.hidden || load());
 
+history.replaceState(null, '', '?' + asQuery(view)); // so that Back returns to this view, not to the last one saved
 drawControls(); load(true);
 let ticks = 0;
-setInterval(() => { // live redraws every 2 seconds; the other ranges once a minute; zoomed-in views stay put
+setInterval(() => { // live redraws every 2 seconds; the other ranges once a minute; fixed windows stay put
   if (document.hidden) return;
   ticks++;
   if (drag) return;
-  if (!data || !zooms.length && (range === 'live' || ticks % 30 === 0)) load();
+  if (!data || view.last && (view.last === 'live' && rates() || ticks % 30 === 0)) load();
   else get('/api/summary').then(drawSummary, offline);
 }, 2000);

@@ -64,15 +64,40 @@ def test_three_hours_with_a_restart_and_a_gap(db, now):
     assert sum(up) + lost == run.up
 
     for span, step in ((600, 2), (3000, 10), (7200, 30)):
-        zoomed = views.zoom(db, end - span, end, end)
+        zoomed = views.view(db, end, window=(end - span, end))
         assert (zoomed["unit"], zoomed["step"]) == ("rate", step)
         a = next(t for t in zoomed["torrents"] if t["hash"] == "a")
         assert a["endUp"] == run.up
-    assert views.zoom(db, now - 9000, now - 8000, end)["unit"] == "5min"  # before readings began
+    before = views.view(db, end, window=(now - 9000, now - 8000), detail="2s")
+    assert (before["unit"], before["detail"]) == ("5min", "auto")  # before readings began
+    assert before["cannot"]["2s"] == "none"
+
+    # Whatever the detail, the same window adds up to the same amount.
+    window = (first // 3600 * 3600 + 3600, first // 3600 * 3600 + 7200)
+    want = sum(v for m, v in truth.items() if window[0] <= m < window[1])
+    for detail in ("10s", "1min", "5min", "1h"):
+        got = views.view(db, end, window=window, detail=detail)
+        assert got["detail"] == detail
+        a = next(t for t in got["torrents"] if t["hash"] == "a")
+        # Totals are saved once a minute, so a little can land on the other side of an edge.
+        exact = detail in ("10s", "1min")
+        assert sum(a["up"]) == want if exact else abs(sum(a["up"]) - want) < 60 * 5_000_000
 
     view = run.live.view(run.at)
     shown = sum(v for m, v in truth.items() if m >= view["starts"][0])
     assert sum(view["torrents"][0]["up"]) == shown
+    for step in (2, 60):
+        view = run.live.view(run.at, step)
+        shown = sum(v for m, v in truth.items() if m >= view["starts"][0])
+        assert sum(view["torrents"][0]["up"]) == shown
+
+
+def test_details_that_make_sense():
+    day = 86400
+    assert views.details(0, 1800, 0) == {"1h": "short", "day": "short", "week": "short"}
+    assert views.details(0, 7 * day, 0) == {"2s": "many", "10s": "many", "1min": "many"}
+    assert views.details(0, 3600, 1000)["10s"] == "none"
+    assert set(views.details(0, 365 * day, None)) == {"2s", "10s", "1min", "5min", "1h"}
 
 
 def test_live_shows_a_gap_as_a_gap(db, now):
@@ -94,5 +119,5 @@ def test_swarm_is_stored_only_when_it_changes(db, now):
         storage.record(db, [t], now + i * 60)
         run.save_swarm(db, now + i * 60)
     assert [r["seeds"] for r in db.execute("SELECT * FROM swarm")] == [10, 11, 12, 13]
-    steps = views.history(db, "6h", now + 2400)["torrents"][0]["swarm"]
+    steps = views.view(db, now + 2400, "6h")["torrents"][0]["swarm"]
     assert [s[1:] for s in steps] == [[10, 3], [11, 3], [12, 3], [13, 3]]

@@ -23,12 +23,15 @@ h2 { font-size: 14px; font-weight: 600; margin: 0 }
 :focus-visible { outline: 2px solid var(--strong); outline-offset: 2px }
 
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 14px }
-button, select, input[type=search] { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 5px 12px }
+button, select, input[type=search], input[type=datetime-local] { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 5px 12px }
 button { cursor: pointer }
 button:hover { background: var(--hover) }
+button:disabled { opacity: .4; cursor: default }
+.lead { width: 40px }
 .seg { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 3px; gap: 2px; flex-wrap: wrap }
 .seg button { border: 0; background: none; border-radius: 6px; padding: 4px 12px }
-.seg button:hover { background: var(--hover) }
+.seg button:disabled { background: none }
+.seg button:hover:enabled { background: var(--hover) }
 .seg button[aria-pressed=true] { background: var(--strong); color: var(--on-strong) }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--s5); margin-right: 6px }
 .dot.off { background: var(--bad) }

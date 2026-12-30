@@ -10,8 +10,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .insights import insights
+from .live import LIVE_SPAN
 from .storage import connect
-from .views import RANGES, history, zoom
+from .views import DETAILS, RANGES, details, view
 
 HERE = Path(__file__).resolve().parent
 STATIC = {"/": ("index.html", "text/html"),
@@ -57,29 +58,33 @@ def make_handler(db_path, port, live, token=None, on_stop=None):
                 return self.reply(200, ctype + "; charset=utf-8", body)
             if url.path == "/api/summary":
                 return self.reply_json(live.summary())
-            if url.path == "/api/live":
-                return self.reply_json({**live.view(time.time()), "summary": live.summary(),
-                                        "dbBytes": db_size()})
             if url.path == "/api/insights":
                 with closing(connect(db_path)) as db:
                     return self.reply_json(insights(db, int(time.time())))
-            if url.path in ("/api/history", "/api/zoom"):
-                query, now = dict(urllib.parse.parse_qsl(url.query)), time.time()
-                with closing(connect(db_path)) as db:
-                    if url.path == "/api/zoom":
-                        try:
-                            since, end = int(query["from"]), int(query["to"])
-                            if not 0 < since < end <= now + 86400:
-                                raise ValueError
-                        except (KeyError, ValueError):
-                            return self.reply(400, "text/plain", b"Bad window")
-                        data = zoom(db, since, end, int(now))
-                    elif query.get("range") in RANGES:
-                        data = history(db, query["range"], int(now))
-                    else:
-                        return self.reply(400, "text/plain", b"Unknown range")
+            if url.path == "/api/view":
+                data = self.view(dict(urllib.parse.parse_qsl(url.query)), time.time())
+                if not data:
+                    return self.reply(400, "text/plain", b"Unknown time range")
                 return self.reply_json({**data, "summary": live.summary(), "dbBytes": db_size()})
             self.reply(404, "text/plain", b"Not found")
+
+        def view(self, query, now):
+            last, detail, window = query.get("last"), query.get("detail", "auto"), None
+            if last == "live" and (detail == "auto" or DETAILS.get(detail, 0) <= 60):
+                # Straight from memory, because the database is up to a minute behind.
+                step = DETAILS.get(detail, DETAILS["10s"])
+                return {**live.view(now, step), "detail": detail if detail in DETAILS else "auto",
+                        "cannot": details(now - LIVE_SPAN, now, 0)}
+            if last not in RANGES:
+                try:
+                    window = int(query["from"]), int(query["to"])
+                except (KeyError, ValueError):
+                    return None
+                if not 0 < window[0] < window[1] or window[0] >= now or window[1] > 1e11:
+                    return None
+                last = None
+            with closing(connect(db_path)) as db:
+                return view(db, int(now), last, window, detail)
 
         def reply_json(self, data):
             self.reply(200, "application/json", json.dumps(data, separators=(",", ":")).encode())

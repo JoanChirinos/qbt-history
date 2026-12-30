@@ -54,18 +54,69 @@ def test_every_range_style_and_chart(page):
     assert page.locator("#charts svg").count() == 7
     for style in ("Bars", "Lines"):
         page.click(f"#styles >> text={style}")
-        for button in page.locator("#ranges button").all():
+        for button in page.locator("#ranges button:not([data-k=custom])").all():
             button.click()
             page.wait_for_timeout(200)
     assert page.evaluate("data.torrents.every(t => t.total.at(-1) === t.life)")
 
 
-def test_zoom_in_and_back(page):
+def pick(page, button):
+    with page.expect_response("**/api/view?*"):
+        page.click(button)
+    page.wait_for_timeout(100)
+
+
+def test_zoom_and_the_back_button(page):
     drag(page, "#c-up", 800, 1000)
-    page.wait_for_selector("#zoomBar:visible")
-    assert "2-second detail" in page.inner_text("#zoomStep")
-    page.click("#zoomEnd")
-    page.wait_for_selector("#zoomBar", state="hidden")
+    page.wait_for_selector("#window:visible")
+    assert page.inner_text("#details [data-k=auto]") == "Auto (2 s)"
+    zoomed = page.url
+    page.go_back()
+    page.wait_for_selector("#window", state="hidden")
+    assert page.get_attribute("#ranges [data-k=live]", "aria-pressed") == "true"
+    page.goto(zoomed)  # as a bookmark
+    page.wait_for_selector("#tb tr")
+    assert page.evaluate("data.step") == 2
+
+
+def test_every_detail_in_every_range(page):
+    for style in ("Bars", "Lines"):
+        for name in ("live", "6h", "24h", "7d", "90d", "all"):
+            pick(page, f"#ranges [data-k='{name}']")
+            page.click(f"#styles >> text={style}")
+            assert page.evaluate("view.detail") == "auto"
+            for button in page.locator("#details button:enabled:not([data-k=auto])").all():
+                want = button.get_attribute("data-k")
+                with page.expect_response("**/api/view?*"):
+                    button.click()
+                page.wait_for_function("k => data.detail === k", arg=want)
+                got = page.evaluate("[data.starts.length, data.starts[1] - data.starts[0]]")
+                assert got[0] <= 2110
+                size = {"2s": 2, "10s": 10, "1min": 60, "5min": 300}.get(want)
+                assert not size or got[1] == size
+
+
+def test_custom_window_and_arrows(page):
+    page.click("#ranges [data-k=custom]")
+    page.fill("#from", page.evaluate("forInput(Date.now() / 1000 - 10 * 86400)"))
+    page.fill("#to", page.evaluate("forInput(Date.now() / 1000 - 11 * 86400)"))
+    page.click("#window button")
+    assert "after the start" in page.inner_text("#windowNote")
+    page.fill("#to", page.evaluate("forInput(Date.now() / 1000 - 9 * 86400)"))
+    pick(page, "#window button")
+    assert page.evaluate("view.to - view.from") == 86400
+    assert page.locator("#details [data-k='2s']").is_disabled()
+    pick(page, "#details [data-k='1h']")
+    pick(page, "#earlier")
+    assert page.evaluate("[view.detail, data.starts.length >= 24]") == ["1h", True]
+    assert page.evaluate("Math.round((Date.now() / 1000 - view.to) / 86400)") == 10
+
+    pick(page, "#ranges [data-k='24h']")
+    assert page.locator("#later").is_disabled()
+    pick(page, "#earlier")
+    assert page.evaluate("Math.round((Date.now() / 1000 - view.to) / 3600)") == 24
+    pick(page, "#later")
+    assert page.evaluate("view.last") == "24h"
 
 
 def test_compare_and_filter(page):

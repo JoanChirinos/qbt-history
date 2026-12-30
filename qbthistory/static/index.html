@@ -32,19 +32,25 @@
   </section>
 
   <div class="bar">
-    <div class="seg" id="ranges" role="group" aria-label="Time range"></div>
+    <span class="muted lead">Last</span><div class="seg" id="ranges" role="group" aria-label="Time range"></div>
+    <div class="seg"><button id="earlier" title="Earlier" aria-label="Earlier">&#9664;</button><button id="later" title="Later" aria-label="Later">&#9654;</button></div>
+  </div>
+
+  <form class="bar" id="window" hidden>
+    <span class="muted lead">From</span><input type="datetime-local" id="from" aria-label="From">
+    <span class="muted">to</span><input type="datetime-local" id="to" aria-label="To">
+    <button>Show</button><span id="windowNote" role="alert"></span>
+  </form>
+
+  <div class="bar">
+    <span class="muted lead">Detail</span><div class="seg" id="details" role="group" aria-label="Detail"></div>
     <span class="grow"></span>
     <div class="seg" id="styles" role="group" aria-label="Chart style"></div>
   </div>
 
   <div class="bar">
-    <span class="muted">Show</span><div class="seg" id="views" role="group" aria-label="Charts to show"></div>
+    <span class="muted lead">Show</span><div class="seg" id="views" role="group" aria-label="Charts to show"></div>
     <span class="muted" id="events"></span>
-  </div>
-
-  <div class="bar" id="zoomBar" hidden>
-    <b id="zoomText"></b><span class="muted" id="zoomStep"></span>
-    <button id="zoomOut">Zoom out</button><button id="zoomEnd">Back to <span id="zoomBack"></span></button>
   </div>
 
   <div id="legend"></div>

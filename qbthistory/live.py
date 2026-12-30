@@ -192,13 +192,13 @@ class Live:
                 "active": sum(1 for t in self.torrents
                               if t.get("upspeed", 0) or t.get("dlspeed", 0))}
 
-    def view(self, now):
+    def view(self, now, step=LIVE_STEP):
         with self.lock:
-            end = int(now // LIVE_STEP * LIVE_STEP)
-            starts = list(range(end - LIVE_SPAN, end + 1, LIVE_STEP))
+            end = int(now // step * step)
+            starts = list(range(end - LIVE_SPAN, end + 1, step))
             n, series, missed, cover = len(starts), {}, {}, [0] * len(starts)
             for m, moved in self.slots.items():
-                i = (m - starts[0]) // LIVE_STEP
+                i = (m - starts[0]) // step
                 if not 0 <= i < n:
                     continue
                 cover[i] += TICK
@@ -207,7 +207,7 @@ class Live:
                     u[i] += up
                     d[i] += down
             for m, moved in self.missed.items():
-                i = (m - starts[0]) // LIVE_STEP
+                i = (m - starts[0]) // step
                 if 0 <= i < n:
                     for h, up in moved.items():
                         missed.setdefault(h, []).append([i, up])
@@ -222,7 +222,7 @@ class Live:
                     "removed": False, "up": up, "down": down,
                     "missed": missed.get(t["hash"], []),
                     "swarm": swarm_steps(self.swarm.get(t["hash"], []), starts)})
-            return {"starts": starts, "end": now, "unit": "rate", "step": LIVE_STEP,
+            return {"starts": starts, "end": now, "unit": "rate", "step": step,
                     "goneUp": self.gone_up, "started": starts[0], "cover": cover,
                     "torrents": torrents}
 

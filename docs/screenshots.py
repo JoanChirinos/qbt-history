@@ -30,7 +30,7 @@ def take(page, site, folder):
     page.wait_for_selector("#tb tr")
     save("live.png")
 
-    with page.expect_response("**/api/history?range=30d"):
+    with page.expect_response("**/api/view?last=30d"):
         page.click('#ranges >> text="30 days"')
     save("history.png")
 

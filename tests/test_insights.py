@@ -24,7 +24,7 @@ def test_milestones_and_dry_spells(db, now):
 def test_every_range_works_on_an_empty_and_a_full_database(db, now):
     record(db, [torrent("a", 1)], now)
     record(db, [torrent("a", 500, active=3600)], now + 3600)
-    for name in views.RANGES:
-        got = views.history(db, name, now + 3700)
+    for name in set(views.RANGES) - {"live"}:  # an hour does not fit in it
+        got = views.view(db, now + 3700, name)
         assert len(got["starts"]) == len(got["torrents"][0]["up"])
         assert sum(got["torrents"][0]["up"]) == 499

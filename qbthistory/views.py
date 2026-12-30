@@ -4,9 +4,17 @@ import datetime as dt
 
 from .storage import COARSE, FINE, TICK, coverage, meta_of, readings, swarm_rows, swarm_steps
 
-RANGES = {"6h": (6, "5min"), "24h": (24, "30min"), "7d": (7 * 24, "3h"),
+# How far back each button goes (in hours), and the detail that Auto picks for it. With Auto, Live
+# comes from memory in 10-second points instead, so its entry is only for the coarser details.
+RANGES = {"live": (.5, "5min"), "6h": (6, "5min"), "24h": (24, "30min"), "7d": (7 * 24, "3h"),
           "30d": (30 * 24, "day"), "90d": (90 * 24, "day"), "1y": (365 * 24, "week"),
           "all": (None, None)}
+# The details to choose from, in seconds. Up to a minute, charts are drawn from the 2-second
+# readings as speeds. Above that, they are drawn from the totals, as an amount per bar.
+DETAILS = {"2s": 2, "10s": 10, "1min": 60, "5min": 300, "1h": 3600, "day": 86400,
+           "week": 7 * 86400}
+MAX_POINTS = 2100  # about what fits across a wide screen; 7 days of 5-minute bars just fits
+MAX_AUTO = 450
 
 
 def bucket_starts(since, end, unit):
@@ -33,15 +41,57 @@ def bucket_starts(since, end, unit):
     return out
 
 
-def history(db, range_name, now):
+def details(since, end, first):
+    """Why each detail can't be used for a window: {detail: reason}. `first`: oldest reading."""
+    out = {}
+    for name, step in DETAILS.items():
+        if (end - since) / step > MAX_POINTS:
+            out[name] = "many"
+        elif step > end - since:
+            out[name] = "short"
+        elif step <= 60 and (first is None or since < first - 60):
+            out[name] = "none"
+    return out
+
+
+def view(db, now, last=None, window=None, detail="auto"):
+    """What the charts draw: the `last` 6h, 24h and so on, or a fixed (from, to) window."""
     started = meta_of(db).get("started", now)
-    hours, unit = RANGES[range_name]
-    since = now - hours * 3600 if hours else started
-    if not hours:
-        days = (now - started) / 86400
-        unit = ("30min" if days < 2 else "3h" if days < 10 else "day" if days < 120
-                else "week" if days < 730 else "month")
-    return totals_view(db, since, now + 1, unit, now)
+    first = db.execute("SELECT MIN(start) FROM watched").fetchone()[0]
+    if last:
+        hours, unit = RANGES[last]
+        since, end = int(now - hours * 3600) if hours else started, now
+        if not hours:
+            days = (now - started) / 86400
+            unit = ("30min" if days < 2 else "3h" if days < 10 else "day" if days < 120
+                    else "week" if days < 730 else "month")
+    else:
+        since, end = window
+        end = min(end, now)
+        since = min(since, end - 20)
+        unit = auto_detail(since, end, first)
+        if unit == "5min" and end - since < 1800:  # only 5-minute totals exist that far back
+            spare = (1800 - (end - since)) // 2
+            since, end = since - spare, min(now, end + spare)
+    cannot = details(since, end, first)
+    if detail not in DETAILS or detail in cannot:
+        detail = "auto"
+    use = unit if detail == "auto" else detail
+    step = {**DETAILS, "30s": 30}.get(use, 3600)
+    data = (rates_view(db, since, end, step) if step <= 60
+            else totals_view(db, since, end + 1 if last else end, use, now))
+    return {**data, "detail": detail, "cannot": cannot, "from": since, "to": end,
+            "began": started, "readingsFrom": first}
+
+
+def auto_detail(since, end, first):
+    """The finest detail that still reads well on a chart."""
+    span = end - since
+    if first is not None and since >= first - 60:
+        for name, step in (("2s", 2), ("10s", 10), ("30s", 30), ("1min", 60)):
+            if span / step <= MAX_AUTO:
+                return name
+    return "5min" if span <= MAX_AUTO * 300 else "1h" if span <= MAX_AUTO * 3600 else "day"
 
 
 def describe(db, series, last_poll, starts, end, extra=lambda r: {}):
@@ -93,18 +143,8 @@ def totals_view(db, since, end, unit, now):
                                  lambda r: {"endUp": r["uploaded"] - after.get(r["id"], 0)})}
 
 
-def zoom(db, since, end, now):
-    """Any window, in as much detail as fits on a chart (at most 450 points)."""
-    end = min(end, int(now))
-    since = min(since, end - 20)
-    span = end - since
-    first = db.execute("SELECT MIN(start) FROM watched").fetchone()[0]
-    step = next((x for x in (2, 10, 30, 60) if span / x <= 450), None)
-    if step is None or first is None or since < first - 60:
-        if span < 1800:  # only 5-minute totals exist that far back
-            since, end = since - (1800 - span) // 2, min(int(now), end + (1800 - span) // 2)
-        unit = "5min" if span <= 450 * 300 else "1h" if span <= 450 * 3600 else "day"
-        return totals_view(db, since, end, unit, now)
+def rates_view(db, since, end, step):
+    """A view made from the 2-second readings, in points of `step` seconds."""
     since, end = since // step * step, -(-end // step) * step
     count = (end - since) // step
     series, cover = readings(db, since, count, step), coverage(db, since, count, step)

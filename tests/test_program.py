@@ -81,10 +81,12 @@ def test_start_page_and_stop(program):
     summary = json.loads(ask(program.port, "/api/summary"))
     assert summary["status"]["error"] is None and summary["allTime"] == [7000, 1000]
     for path in ("/", "/insights", "/static/app.js", "/static/common.js", "/static/insights.js",
-                 "/static/style.css", "/api/live", "/api/history?range=24h", "/api/insights",
-                 f"/api/zoom?from={int(time.time()) - 60}&to={int(time.time())}"):
+                 "/static/style.css", "/api/view?last=live", "/api/view?last=24h", "/api/insights",
+                 "/api/view?last=live&detail=2s", "/api/view?last=live&detail=5min",
+                 f"/api/view?from={int(time.time()) - 60}&to={int(time.time())}"):
         assert ask(program.port, path), path
-    for path in ("/static/../cli.py", "/api/history?range=x", "/api/zoom?from=9&to=1"):
+    for path in ("/static/../cli.py", "/api/view?last=x", "/api/view?from=9&to=1", "/api/view",
+                 "/api/view?from=99999999999&to=99999999999999"):
         with pytest.raises(urllib.error.HTTPError):
             ask(program.port, path)
     saved = uploaded(program.db)
