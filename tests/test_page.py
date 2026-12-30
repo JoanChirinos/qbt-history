@@ -79,6 +79,14 @@ def test_zoom_and_the_back_button(page):
     assert page.evaluate("data.step") == 2
 
 
+def test_the_chosen_button_stays_readable_under_the_pointer(page):
+    look = "e => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]"
+    button = page.locator("#ranges [data-k=live]")
+    before = button.evaluate(look)
+    button.hover()
+    assert button.evaluate(look) == before
+
+
 def test_every_detail_in_every_range(page):
     for style in ("Bars", "Lines"):
         for name in ("live", "6h", "24h", "7d", "90d", "all"):

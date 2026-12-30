@@ -22,6 +22,7 @@ from qbthistory import server  # noqa: E402
 
 def take(page, site, folder):
     def save(name):
+        page.mouse.move(0, 0)
         page.wait_for_timeout(400)
         page.screenshot(path=folder / name)
         print(f"Saved {folder / name}")
@@ -37,7 +38,6 @@ def take(page, site, folder):
     page.goto(f"{site}/insights")
     page.wait_for_selector("#mb tr")
     page.click("#theme")
-    page.mouse.move(0, 0)
     save("insights-dark.png")
 
 

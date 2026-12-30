@@ -31,7 +31,7 @@ button:disabled { opacity: .4; cursor: default }
 .seg { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 3px; gap: 2px; flex-wrap: wrap }
 .seg button { border: 0; background: none; border-radius: 6px; padding: 4px 12px }
 .seg button:disabled { background: none }
-.seg button:hover:enabled { background: var(--hover) }
+.seg button:hover:enabled:not([aria-pressed=true]) { background: var(--hover) }
 .seg button[aria-pressed=true] { background: var(--strong); color: var(--on-strong) }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--s5); margin-right: 6px }
 .dot.off { background: var(--bad) }
